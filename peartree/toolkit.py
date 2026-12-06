@@ -2,7 +2,6 @@ import logging as lg
 import random
 import string
 import warnings
-from typing import List, Tuple
 
 import geopandas as gpd
 import networkx as nx
@@ -53,11 +52,12 @@ def great_circle_vec(lat1: float,
     cos = (np.sin(phi1) * np.sin(phi2) * np.cos(theta1 - theta2)
            + np.cos(phi1) * np.cos(phi2))
 
-    # Ignore warnings during this calculation because numpy warns it cannot
-    # calculate arccos for self-loops since u==v
+    # Clip to [-1, 1]: for coincident points, rounding can give cos slightly
+    # above 1 (platform dependent), and arccos would return NaN, which drops
+    # the pair from any distance threshold test
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        arc = np.arccos(cos)
+        arc = np.arccos(np.clip(cos, -1, 1))
 
     # Return distance in units of earth_radius
     distance = arc * earth_radius
@@ -95,7 +95,7 @@ def generate_graph_node_dataframe(G):
 
 
 def get_nearest_nodes(df_orig: pd.DataFrame,
-                      point: Tuple[float, float],
+                      point: tuple[float, float],
                       connection_threshold: float,
                       exempt_id: str=None):
     # This method breaks out a portion of a similar method from
@@ -187,7 +187,7 @@ def reproject(G: nx.MultiDiGraph, to_epsg: int=2163) -> nx.MultiDiGraph:
         G.nodes[i]['y'] = new_pt.y
 
     # Update the graph's coordinate reference
-    G.graph['crs'] = {'init': 'epsg:{}'.format(to_epsg)}
+    G.graph['crs'] = {'init': f'epsg:{to_epsg}'}
 
     # Return the reprojected copy
     return G
@@ -201,9 +201,9 @@ def coalesce(
 ) -> nx.MultiDiGraph:
     # Note: Feature is experimental. For more details, see
     #       https://github.com/kuanb/peartree/issues/126
-    warnings.warn((
+    warnings.warn(
         'coalesce method is experimental - method risks '
-        'deformation of relative graph structure'))
+        'deformation of relative graph structure')
 
     # Make sure our resolution satisfies basic requirement
     if resolution < 1:
@@ -241,7 +241,7 @@ def coalesce(
     # Populate the fresh reference dictionaries
     for x in grouped:
         for y in grouped[x]:
-            new_node_name = '{}_{}'.format(G.name, counter)
+            new_node_name = f'{G.name}_{counter}'
             new_node_coords[new_node_name] = {'x': x, 'y': y}
 
             # Pair each newly generate name to the original node id,
@@ -451,8 +451,8 @@ def is_endpoint(G: nx.Graph, node: int, strict=True):
 def build_path(
         G: nx.Graph,
         node: int,
-        endpoints: List[int],
-        path: List[int]) -> List[int]:
+        endpoints: list[int],
+        path: list[int]) -> list[int]:
     """
     Recursively build a path of nodes until you hit an endpoint node.
 
@@ -501,7 +501,7 @@ def build_path(
     return path
 
 
-def get_paths_to_simplify(G: nx.Graph, strict: bool=True) -> List[List[int]]:
+def get_paths_to_simplify(G: nx.Graph, strict: bool=True) -> list[list[int]]:
     """
     Create a list of all the paths to be simplified between endpoint nodes. \
     The path is ordered from the first endpoint, through the interstitial \
@@ -593,8 +593,8 @@ def simplify_graph(G_orig: nx.MultiDiGraph) -> nx.MultiDiGraph:
             # Should not be multiple edges between interstitial nodes
             only_one_edge = G.number_of_edges(u, v) == 1
             if not only_one_edge:
-                log(('Multiple edges between "{}" and "{}" '
-                     'found when simplifying').format(u, v))
+                log(f'Multiple edges between "{u}" and "{v}" '
+                     'found when simplifying')
 
             # We ask for the 0th edge as we assume there is only one
             edge = G.edges[u, v, 0]

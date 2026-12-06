@@ -2,8 +2,9 @@ import os
 
 import networkx as nx
 import pytest
+
 from peartree.paths import get_representative_feed, load_feed_as_graph
-from peartree.toolkit import coalesce, reproject, simplify_graph
+from peartree.toolkit import coalesce, great_circle_vec, reproject, simplify_graph
 
 
 def fixture(filename):
@@ -173,3 +174,14 @@ def test_simplify_graph():
     assert target_edge['from'] == 'foobar_351008'
     assert target_edge['to'] == 'foobar_334008'
     assert len(target_edge['geometry'].coords.xy[0]) == 49
+
+
+def test_great_circle_vec_coincident_points():
+    # Coincident points where cos rounds above 1 on some platforms
+    # (macOS arm64): the distance must be 0, not NaN
+    import numpy as np
+    lats = np.array([40.70755, 40.764401, 37.7688136])
+    lngs = np.array([-74.003857, -73.977001, -122.2729918])
+    d = great_circle_vec(lats, lngs, lats, lngs)
+    assert not np.isnan(d).any()
+    assert (d == 0).all()
